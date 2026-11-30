@@ -4,6 +4,8 @@ All notable changes to Rin are documented in this file. The format is based on [
 
 ## [Unreleased]
 
+## [0.6.8] - 2026-11-30
+
 ### Added
 
 - Install with Homebrew: `brew install --cask cocojcc/tap/rin`.
@@ -220,7 +222,8 @@ All notable changes to Rin are documented in this file. The format is based on [
 
 Initial release, with menu bar widgets and dropdowns for CPU, GPU, memory, network, disk, battery, Bluetooth devices and sensors, plus a process list, alerts, keep-awake and animated menu bar characters.
 
-[Unreleased]: https://github.com/Cocojcc/Rin/compare/v0.6.7...HEAD
+[Unreleased]: https://github.com/Cocojcc/Rin/compare/v0.6.8...HEAD
+[0.6.8]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.8
 [0.6.7]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.7
 [0.6.6]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.6
 [0.6.5]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.5
