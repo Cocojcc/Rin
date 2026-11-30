@@ -4,6 +4,19 @@ All notable changes to Rin are documented in this file. The format is based on [
 
 ## [Unreleased]
 
+### Added
+
+- Install with Homebrew: `brew install --cask cocojcc/tap/rin`.
+
+### Changed
+
+- With Reduce Motion on (System Settings › Accessibility › Display), process rows, the sidebar's selection and dragged chips go straight to their new place instead of sliding, and the process inspector fades in without sliding.
+- History: each finished minute is appended to a small journal instead of rewriting the whole history file (about 1.4 MB) every five minutes, which cuts what Rin writes to disk for it from about 400 MB a day to about 2.5 MB.
+
+### Fixed
+
+- Settings: a saved value this version can't read, such as a choice from a newer version, now resets only that value instead of every setting.
+
 ## [0.6.7] - 2026-11-22
 
 ### Changed
@@ -207,7 +220,9 @@ All notable changes to Rin are documented in this file. The format is based on [
 
 Initial release, with menu bar widgets and dropdowns for CPU, GPU, memory, network, disk, battery, Bluetooth devices and sensors, plus a process list, alerts, keep-awake and animated menu bar characters.
 
-[Unreleased]: https://github.com/Cocojcc/Rin/compare/v0.6.5...HEAD
+[Unreleased]: https://github.com/Cocojcc/Rin/compare/v0.6.7...HEAD
+[0.6.7]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.7
+[0.6.6]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.6
 [0.6.5]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.5
 [0.6.4]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.4
 [0.6.3]: https://github.com/Cocojcc/Rin/releases/tag/v0.6.3

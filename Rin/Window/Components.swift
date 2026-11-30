@@ -98,9 +98,15 @@ struct GlassThumb: View {
 }
 
 enum Motion {
+    /// Reduce Motion (System Settings › Accessibility › Display): nothing slides or glides, a
+    /// selection or a row is just in its new place. Fades stay, as Apple's guidance allows.
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// A selection moving to another item (glass thumbs, the sidebar's tile, chips changing groups),
-    /// or a row gliding to its new place in a list.
-    static let slide = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
+    /// or a row gliding to its new place in a list. None with Reduce Motion.
+    static var slide: Animation? { reduced ? nil : glide }
+    /// A dragged chip dropping into place, the chips around it making room. None with Reduce Motion.
+    static var settle: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
+    private static let glide = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.3)
     /// Hover tints, as the design's 0.12 s background transition.
     static let hover = Animation.easeOut(duration: 0.12)
     /// One page fading into the next in the main window; a chart's range, a list's tab.

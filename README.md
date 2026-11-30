@@ -94,6 +94,12 @@ Rin follows the system's light or dark appearance, or can be set to either, and 
 2. Open the disk image and drag Rin to Applications.
 3. Open Rin. It runs from the menu bar; open the main window from any dropdown.
 
+Or install it with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask cocojcc/tap/rin
+```
+
 Releases are signed with a Developer ID and notarized by Apple. Each release lists the SHA-256 checksum of its disk image, which you can compare with:
 
 ```bash

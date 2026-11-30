@@ -328,8 +328,30 @@ final class SettingsStore {
             if bar["combinedRunner"] as? String == RunnerLibrary.equalizerID { bar["combinedRunner"] = RunnerLibrary.defaultID }
             stored["menubar"] = bar
         }
-        guard let merged = try? JSONSerialization.data(withJSONObject: merge(defaults, stored)) else { return nil }
-        return try? JSONDecoder().decode(Preferences.self, from: merged)
+        let merged = merge(defaults, stored)
+        if let prefs = attempt(merged) { return prefs }
+        // Something saved no longer reads (a choice since removed): it goes back to its default,
+        // section by section and then field by field, rather than taking every setting with it.
+        var kept = defaults
+        for key in stored.keys {
+            var trial = kept
+            trial[key] = merged[key]
+            if attempt(trial) != nil { kept = trial; continue }
+            guard let fields = merged[key] as? [String: Any], var section = kept[key] as? [String: Any] else { continue }
+            for (field, value) in fields {
+                var withField = section
+                withField[field] = value
+                trial[key] = withField
+                if attempt(trial) != nil { section = withField }
+            }
+            kept[key] = section
+        }
+        return attempt(kept)
+    }
+
+    private static func attempt(_ object: [String: Any]) -> Preferences? {
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(Preferences.self, from: data)
     }
 
     private static func merge(_ base: [String: Any], _ over: [String: Any]) -> [String: Any] {

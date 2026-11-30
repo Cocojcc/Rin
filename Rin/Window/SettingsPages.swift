@@ -328,7 +328,7 @@ struct ModuleChips: View {
     private func move(_ m: Module, onto target: Module) {
         var list = settings.prefs.menubar.order
         guard let from = list.firstIndex(of: m), let to = list.firstIndex(of: target) else { return }
-        withAnimation(.easeOut(duration: 0.15)) {
+        withAnimation(Motion.settle) {
             list.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
             settings.prefs.menubar.order = list
         }
@@ -452,7 +452,7 @@ struct ReorderChip<ID: Hashable>: ViewModifier {
 
     private func ended(_ value: DragGesture.Value) {
         let clicked = drag?.moved != true
-        withAnimation(.easeOut(duration: 0.15)) { drag = nil }
+        withAnimation(Motion.settle) { drag = nil }
         if clicked { tap() }
     }
 }

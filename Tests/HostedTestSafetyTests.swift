@@ -20,10 +20,16 @@ final class HostedTestSafetyTests: XCTestCase {
     }
 
     func testQuittingTheTestHostWritesNothing() {
-        let files = ["history.plist", "alerts.json", "bluetooth.json"]
+        let files = ["history.plist", "history.journal", "alerts.json", "bluetooth.json"]
         let before = files.map(Self.modified)
         AppDelegate().applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-        History().save()
+        let history = History()
+        for i in 0...24 {
+            var s = Snapshot()
+            s.date = Date(timeIntervalSinceNow: Double(i - 24) * 10)
+            history.record(s)
+        }
+        history.save()
         Alerts.shared.flush()
         BluetoothStore().record([BluetoothDevice(id: "rin.test.device", name: "Test Mouse", kind: .mouse, level: 0.5)], now: Date())
         XCTAssertEqual(files.map(Self.modified), before)

@@ -28,6 +28,14 @@ xcodebuild -project Rin.xcodeproj -scheme Rin -configuration Debug -derivedDataP
 open build/DerivedData/Build/Products/Debug/Rin.app
 ```
 
+Run the unit tests:
+
+```bash
+xcodebuild test -project Rin.xcodeproj -scheme Rin -destination 'platform=macOS' -derivedDataPath build/DerivedData
+```
+
+XCTest launches Rin to host the tests; launched that way, Rin shows nothing and writes no settings, history or alert log. The tests cover how Rin reads the output of `ps`, `nettop`, `top` and `system_profiler`, settings saved by earlier versions, the history files and public IP checks. When a macOS update changes a tool's output, add a sample of the new format to `Tests/ReaderParsingTests.swift`.
+
 You can also open `Rin.xcodeproj` in Xcode and run it from there. The first build downloads [Sparkle](https://sparkle-project.org), the update framework. Only release builds name an update feed, so a build of your own never updates itself and its Check for Updates button stays disabled.
 
 ## Project layout
@@ -44,6 +52,7 @@ You can also open `Rin.xcodeproj` in Xcode and run it from there. The first buil
 | `Rin/Support` | `Info.plist`, entitlements and the bridging header |
 | `Rin/Debug` | Snapshot tools, compiled into debug builds only |
 | `Packages/Sparkle` | The pinned Sparkle binary and its checksum |
+| `Tests` | Unit tests |
 
 ## Conventions
 
@@ -130,7 +139,7 @@ Maintainers publish releases as follows.
 
    ## Installation
 
-   Download `Rin-<version>.dmg` below, open it and drag Rin to Applications. Rin requires macOS 14 or later on Apple silicon. It is signed with a Developer ID and notarized by Apple.
+   Download `Rin-<version>.dmg` below, open it and drag Rin to Applications, or run `brew install --cask cocojcc/tap/rin`. Rin requires macOS 14 or later on Apple silicon. It is signed with a Developer ID and notarized by Apple.
 
    ## Checksum
 
@@ -140,6 +149,12 @@ Maintainers publish releases as follows.
    ```
 
    List only the sections a release needs, and use the same entries as `CHANGELOG.md`.
+
+6. Point the Homebrew cask in [Cocojcc/homebrew-tap](https://github.com/Cocojcc/homebrew-tap) at the new disk image. This needs `gh` signed in with push access to that repository:
+
+   ```bash
+   scripts/update-cask.sh
+   ```
 
 `scripts/release.sh` needs a Developer ID Application certificate in the keychain, and notary credentials saved with:
 

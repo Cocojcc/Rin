@@ -94,6 +94,12 @@ Rin 可以跟随系统外观，也可以固定为浅色或深色，并提供简�
 2. 打开磁盘映像，把 Rin 拖到「应用程序」。
 3. 打开 Rin。它运行在菜单栏，可以从任意下拉面板打开主窗口。
 
+也可以用 [Homebrew](https://brew.sh) 安装：
+
+```bash
+brew install --cask cocojcc/tap/rin
+```
+
 发布版本已使用 Developer ID 签名并通过 Apple 公证。每个版本都列出了磁盘映像的 SHA-256 校验值，可以用下面的命令核对：
 
 ```bash

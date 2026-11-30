@@ -86,6 +86,12 @@ final class BluetoothReader {
         do { try process.run() } catch { return ([], []) }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        return parseProfiler(data)
+    }
+
+    /// `system_profiler SPBluetoothDataType -json`: per controller, lists of one-entry dictionaries
+    /// from the device's name to its details. Batteries are strings such as "72%".
+    static func parseProfiler(_ data: Data) -> (connected: [BluetoothDevice], notConnected: [BluetoothDevice]) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let controllers = json["SPBluetoothDataType"] as? [[String: Any]] else { return ([], []) }
 

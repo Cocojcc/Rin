@@ -388,7 +388,12 @@ final class ProcessReader {
     }
 
     private static func psSample() -> [(pid_t, Double, UInt64)] {
-        run("/bin/ps", ["-Ao", "pid=,pcpu=,rss="]).split(separator: "\n").compactMap { line in
+        parsePS(run("/bin/ps", ["-Ao", "pid=,pcpu=,rss="]))
+    }
+
+    /// `ps -Ao pid=,pcpu=,rss=`: pid, CPU %, and resident size in KB, padded with spaces.
+    static func parsePS(_ output: String) -> [(pid_t, Double, UInt64)] {
+        output.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: " ", omittingEmptySubsequences: true)
             guard parts.count >= 3, let pid = pid_t(parts[0]), let cpu = Double(parts[1]), let rss = UInt64(parts[2]) else { return nil }
             return (pid, cpu, rss * 1024)
@@ -396,15 +401,7 @@ final class ProcessReader {
     }
 
     private func networkRates(now: Date) -> [(pid_t, Double, Double)] {
-        let output = Self.run("/usr/bin/nettop", ["-P", "-L", "1", "-x", "-n", "-J", "bytes_in,bytes_out"])
-        var totals: [pid_t: (UInt64, UInt64)] = [:]
-        for line in output.split(separator: "\n").dropFirst() {
-            let cols = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard cols.count >= 3, let dot = cols[0].lastIndex(of: "."),
-                  let pid = pid_t(cols[0][cols[0].index(after: dot)...]),
-                  let rx = UInt64(cols[1]), let tx = UInt64(cols[2]) else { continue }
-            totals[pid] = (rx, tx)
-        }
+        let totals = Self.parseNettop(Self.run("/usr/bin/nettop", ["-P", "-L", "1", "-x", "-n", "-J", "bytes_in,bytes_out"]))
         defer { netPrevious = totals; netDate = now }
         guard let last = netDate else { return [] }
         let dt = now.timeIntervalSince(last)
@@ -415,6 +412,20 @@ final class ProcessReader {
             let up = Double(value.1 >= p.1 ? value.1 - p.1 : 0) / dt
             return down + up > 0 ? (pid, down, up) : nil
         }
+    }
+
+    /// `nettop -P -L 1 -x -n -J bytes_in,bytes_out`: a header, then "name.pid,in,out," per process,
+    /// with bytes since each process started. Names can have dots of their own ("com.apple.WebKit.Networking.812").
+    static func parseNettop(_ output: String) -> [pid_t: (UInt64, UInt64)] {
+        var totals: [pid_t: (UInt64, UInt64)] = [:]
+        for line in output.split(separator: "\n").dropFirst() {
+            let cols = line.split(separator: ",", omittingEmptySubsequences: false)
+            guard cols.count >= 3, let dot = cols[0].lastIndex(of: "."),
+                  let pid = pid_t(cols[0][cols[0].index(after: dot)...]),
+                  let rx = UInt64(cols[1]), let tx = UInt64(cols[2]) else { continue }
+            totals[pid] = (rx, tx)
+        }
+        return totals
     }
 
     /// GPU time per process from the accelerator's user clients (`AppUsage.accumulatedGPUTime`, ns).
@@ -453,7 +464,7 @@ final class ProcessReader {
 /// footprint of other users' processes, where `ps` only has their resident size, which counts shared
 /// memory and leaves out what's compressed; Activity Monitor reports the footprint too. One read
 /// costs about 0.4 s of CPU, so it runs on its own queue and only while a list that needs it is on screen.
-private final class FootprintProbe {
+final class FootprintProbe {
     struct Held {
         var memory: UInt64
         var threads: Int
@@ -495,7 +506,7 @@ private final class FootprintProbe {
     }
 
     /// The rows under top's "PID MEM #TH CMPRS TIME" header.
-    private static func parse(_ output: String) -> [pid_t: Held] {
+    static func parse(_ output: String) -> [pid_t: Held] {
         var result: [pid_t: Held] = [:]
         var inRows = false
         for line in output.split(separator: "\n") {

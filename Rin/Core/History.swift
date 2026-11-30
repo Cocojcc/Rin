@@ -73,7 +73,9 @@ final class History {
 
     private var minuteAcc = Accumulator(span: 60)
     private var fiveAcc = Accumulator(span: 300)
-    private var lastSave = Date()
+    /// Set by tests: where its files go, written even with persistence off.
+    private let folder: URL?
+    private var journalSize: UInt64 = 0
 
     private struct Accumulator {
         let span: TimeInterval
@@ -107,22 +109,34 @@ final class History {
         }
     }
 
-    /// Only a save creates the folder: a read that made an empty "Rin" folder would make the
+    /// Only a write creates the folder: a read that made an empty "Rin" folder would make the
     /// rename from Hum skip moving the old one over.
-    private static var fileURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Rin", isDirectory: true).appendingPathComponent("history.plist")
+    private var directory: URL {
+        folder ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Rin", isDirectory: true)
     }
+    /// Everything as of the last save.
+    private var fileURL: URL { directory.appendingPathComponent("history.plist") }
+    /// Each bucket finished since the last save, appended as it closes, so the history on disk is
+    /// never more than a minute behind without rewriting the whole file (1–2 MB) to get there.
+    private var journalURL: URL { directory.appendingPathComponent("history.journal") }
+    /// About a day of buckets (some 600 bytes each); past it a save folds them into the plist.
+    private static let journalLimit: UInt64 = 1_000_000
+    private var writes: Bool { folder != nil || SettingsStore.persistenceEnabled }
 
     private struct Stored: Codable {
         var minutes: [HistoryBucket]
         var fives: [HistoryBucket]
     }
 
-    init() {
+    /// Which list a journal record belongs to.
+    private enum Span: UInt8 { case minute = 0, five = 1 }
+
+    init(folder: URL? = nil) {
         raw = [[Float]](repeating: [], count: Metric.allCases.count)
-        // Unit tests start from nothing; snapshots still read it (they only never write).
-        if !RinMain.isRunningTests { load() }
+        self.folder = folder
+        // Unit tests start from nothing unless they give it a folder; snapshots still read it (they only never write).
+        if folder != nil || !RinMain.isRunningTests { load() }
     }
 
     // MARK: Recording
@@ -172,10 +186,12 @@ final class History {
         }
 
         let t = s.date.timeIntervalSince1970
-        accumulate(&minuteAcc, values: values, t: t, top: s.topCPUNow) { minutes.append($0); trim(&minutes, Self.minuteCapacity) }
-        accumulate(&fiveAcc, values: values, t: t, top: s.topCPUNow) { fives.append($0); trim(&fives, Self.fiveCapacity) }
-
-        if s.date.timeIntervalSince(lastSave) > 300 { save() }
+        accumulate(&minuteAcc, values: values, t: t, top: s.topCPUNow) {
+            minutes.append($0); trim(&minutes, Self.minuteCapacity); journal($0, .minute)
+        }
+        accumulate(&fiveAcc, values: values, t: t, top: s.topCPUNow) {
+            fives.append($0); trim(&fives, Self.fiveCapacity); journal($0, .five)
+        }
     }
 
     private func trim(_ list: inout [HistoryBucket], _ capacity: Int) {
@@ -286,32 +302,91 @@ final class History {
 
     // MARK: Persistence
 
-    func save() {
-        lastSave = Date()
-        guard SettingsStore.persistenceEnabled else { return }
-        let stored = Stored(minutes: minutes, fives: fives)
+    private static var encoder: PropertyListEncoder {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        if let data = try? encoder.encode(stored) {
-            try? FileManager.default.createDirectory(at: Self.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: Self.fileURL, options: .atomic)
+        return encoder
+    }
+
+    /// Rewrites the plist with everything and empties the journal. At launch when the journal has
+    /// something, at quit, and when the journal grows past its limit.
+    func save() {
+        guard writes, let data = try? Self.encoder.encode(Stored(minutes: minutes, fives: fives)) else { return }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: fileURL, options: .atomic)
+        } catch { return }
+        try? FileManager.default.removeItem(at: journalURL)
+        journalSize = 0
+    }
+
+    /// Appends a finished bucket: a byte for its list, its length (4 bytes, little-endian), then the bucket.
+    private func journal(_ bucket: HistoryBucket, _ span: Span) {
+        guard writes, let payload = try? Self.encoder.encode(bucket) else { return }
+        var record = Data([span.rawValue])
+        withUnsafeBytes(of: UInt32(payload.count).littleEndian) { record.append(contentsOf: $0) }
+        record.append(payload)
+        do {
+            if !FileManager.default.fileExists(atPath: journalURL.path) {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                guard FileManager.default.createFile(atPath: journalURL.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+            }
+            let handle = try FileHandle(forWritingTo: journalURL)
+            defer { try? handle.close() }
+            journalSize = try handle.seekToEnd() + UInt64(record.count)
+            try handle.write(contentsOf: record)
+        } catch {
+            // A record cut short would garble the ones after it: start over from a full save.
+            save()
+            return
         }
+        if journalSize > Self.journalLimit { save() }
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: Self.fileURL),
-              let stored = try? PropertyListDecoder().decode(Stored.self, from: data) else { return }
-        let now = Date().timeIntervalSince1970
-        // Buckets saved before metrics were added are padded rather than dropped.
-        let count = metricCount
-        let fit: (HistoryBucket) -> HistoryBucket? = { b in
-            guard b.avg.count <= count, b.max.count == b.avg.count else { return nil }
-            var b = b
-            b.avg += [Float](repeating: .nan, count: count - b.avg.count)
-            b.max += [Float](repeating: .nan, count: count - b.max.count)
-            return b
+        if let data = try? Data(contentsOf: fileURL),
+           let stored = try? PropertyListDecoder().decode(Stored.self, from: data) {
+            minutes = stored.minutes.compactMap(fitted)
+            fives = stored.fives.compactMap(fitted)
         }
-        minutes = stored.minutes.compactMap(fit).filter { $0.start >= now - 86_400 }
-        fives = stored.fives.compactMap(fit).filter { $0.start >= now - 604_800 }
+        let journaled = (try? Data(contentsOf: journalURL)) ?? Data()
+        for (span, bucket) in Self.records(in: journaled) {
+            guard let bucket = fitted(bucket) else { continue }
+            // Already in the plist when a save stopped before it emptied the journal.
+            switch span {
+            case .minute: if bucket.start > minutes.last?.start ?? -.infinity { minutes.append(bucket) }
+            case .five: if bucket.start > fives.last?.start ?? -.infinity { fives.append(bucket) }
+            }
+        }
+        let now = Date().timeIntervalSince1970
+        minutes = Array(minutes.filter { $0.start >= now - 86_400 }.suffix(Self.minuteCapacity))
+        fives = Array(fives.filter { $0.start >= now - 604_800 }.suffix(Self.fiveCapacity))
+        // Fold the journal in, which also drops a record a crash cut short.
+        if !journaled.isEmpty { save() }
+    }
+
+    /// The journal's records in order, up to the first one that is cut short.
+    private static func records(in data: Data) -> [(Span, HistoryBucket)] {
+        var result: [(Span, HistoryBucket)] = []
+        let bytes = [UInt8](data)
+        var i = 0
+        while i + 5 <= bytes.count {
+            let length = Int(bytes[i + 1]) | Int(bytes[i + 2]) << 8 | Int(bytes[i + 3]) << 16 | Int(bytes[i + 4]) << 24
+            guard let span = Span(rawValue: bytes[i]), i + 5 + length <= bytes.count else { break }
+            if let bucket = try? PropertyListDecoder().decode(HistoryBucket.self, from: Data(bytes[(i + 5)..<(i + 5 + length)])) {
+                result.append((span, bucket))
+            }
+            i += 5 + length
+        }
+        return result
+    }
+
+    /// Buckets saved before metrics were added are padded rather than dropped.
+    private func fitted(_ b: HistoryBucket) -> HistoryBucket? {
+        guard b.avg.count <= metricCount, b.max.count == b.avg.count else { return nil }
+        var b = b
+        b.avg += [Float](repeating: .nan, count: metricCount - b.avg.count)
+        b.max += [Float](repeating: .nan, count: metricCount - b.max.count)
+        return b
     }
 }

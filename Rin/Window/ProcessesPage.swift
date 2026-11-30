@@ -290,11 +290,12 @@ private struct InspectorSlide<Content: View>: View {
     @State private var shown = RenderContext.offscreen
 
     var body: some View {
+        // With Reduce Motion it only fades.
         content
-            .offset(x: shown && !closing ? 0 : 24)
+            .offset(x: shown && !closing || Motion.reduced ? 0 : 24)
             .opacity(shown && !closing ? 1 : 0)
             .animation(.easeIn(duration: Motion.leaveSeconds), value: closing)
-            .onAppear { withAnimation(Motion.slide) { shown = true } }
+            .onAppear { withAnimation(Motion.slide ?? Motion.page) { shown = true } }
     }
 }
 
@@ -480,9 +481,10 @@ private struct ProcessGridRow: View {
         .zIndex(travel == 0 ? 0 : 1)
         // A row glides to a new place, which is all a sort animates: the eye can follow an app up the
         // list. Each row that moved does this alone, so the figures and the rows that stay never animate.
-        // It adds 2-4% of a core with the window in front, so behind other windows rows just change places.
+        // It adds 2-4% of a core with the window in front, so behind other windows rows just change places,
+        // as they always do with Reduce Motion.
         .onChange(of: place) { old, new in
-            guard windowState == .key else { return }
+            guard windowState == .key, !Motion.reduced else { return }
             travel = CGFloat(old - new) * Self.height
             DispatchQueue.main.async { withAnimation(Motion.slide) { travel = 0 } }
         }
